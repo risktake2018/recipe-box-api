@@ -6,7 +6,7 @@ That is the point: you will add both, lesson by lesson, in Units 2 and 3.
 """
 
 import sqlite3
-
+from werkzeug.security import generate_password_hash, check_password_hash
 from flask import Flask, g, jsonify, request
 
 DATABASE = "recipes.db"
@@ -38,6 +38,12 @@ def recipe_to_dict(row):
         "is_public": bool(row["is_public"]),
     }
 
+def hash_password(plaintext_password: str) -> str:
+    return generate_password_hash(plaintext_password, method="pbkdf2:sha256")
+
+
+def verify_password(stored_hash: str, candidate_password: str) -> bool:
+    return check_password_hash(stored_hash, candidate_password)
 
 @app.get("/")
 def hello():
