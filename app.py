@@ -70,6 +70,7 @@ def register():
             (username, email, password_hash),
         )
         db.commit()
+# Inserts a new user in to the database if email or username is duplicate return 409 if success fetch new user (exclude password) and returns JSON with 201
     except sqlite3.IntegrityError:
         # Could be duplicate username or duplicate email
         return jsonify({"error": "username or email already exists"}), 409
@@ -89,6 +90,40 @@ def register():
         ),
         201,
     )
+
+@app.post("/login")
+def login():
+    data = request.get_json(silent=True)
+
+    # Basic JSON + field validation
+    if not data:
+        return jsonify({"error": "a JSON body is required"}), 400
+
+    username = (data.get("username") or "").strip()
+    password = data.get("password") or ""
+
+    if not username or not password.strip():
+        return jsonify({"error": "username and password are required"}), 400
+
+    db = get_db()
+
+    # Look up the user by username
+    row = db.execute(
+        "SELECT id, username, password_hash FROM users WHERE username = ?",
+        (username,),
+    ).fetchone()
+
+    # Generic failure: covers both "no such user" and "wrong password"
+    if row is None or not verify_password(row["password_hash"], password):
+        return jsonify({"error": "Invalid credentials"}), 401
+
+    # Success: return authenticated identity (no password, no hash)
+    return jsonify(
+        {
+            "id": row["id"],
+            "username": row["username"],
+        }
+    ), 200
 
 @app.get("/")
 def hello():
@@ -157,8 +192,9 @@ def update_recipe(recipe_id):
     try:
         cur = db.execute(
             f"UPDATE recipes SET {', '.join(fields)} WHERE id = ?", values
-        )
+        )   
         db.commit()
+    # Error handling returns 409 for conflict (duplicates) and 404 for missing fields, if success re-fetches updated recipe and returns JSON.
     except sqlite3.IntegrityError:
         return jsonify({"error": "a recipe with that title already exists"}), 409
     if cur.rowcount == 0:
