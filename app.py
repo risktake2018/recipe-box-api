@@ -45,6 +45,51 @@ def hash_password(plaintext_password: str) -> str:
 def verify_password(stored_hash: str, candidate_password: str) -> bool:
     return check_password_hash(stored_hash, candidate_password)
 
+@app.post("/register")
+def register():
+    data = request.get_json(silent=True)
+
+    # Basic JSON + field validation
+    if not data:
+        return jsonify({"error": "a JSON body is required"}), 400
+
+    username = (data.get("username") or "").strip()
+    email = (data.get("email") or "").strip()
+    password = data.get("password") or ""
+
+    if not username or not email or not password.strip():
+        return jsonify({"error": "username, email, and password are required"}), 400
+
+    db = get_db()
+
+    password_hash = hash_password(password)
+
+    try:
+        cur = db.execute(
+            "INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)",
+            (username, email, password_hash),
+        )
+        db.commit()
+    except sqlite3.IntegrityError:
+        # Could be duplicate username or duplicate email
+        return jsonify({"error": "username or email already exists"}), 409
+
+    row = db.execute(
+        "SELECT id, username, email FROM users WHERE id = ?",
+        (cur.lastrowid,),
+    ).fetchone()
+
+    return (
+        jsonify(
+            {
+                "id": row["id"],
+                "username": row["username"],
+                "email": row["email"],
+            }
+        ),
+        201,
+    )
+
 @app.get("/")
 def hello():
     return jsonify({"message": "Recipe Box API", "recipes": "/recipes"})
